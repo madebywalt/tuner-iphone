@@ -155,7 +155,7 @@ async function startListening() {
 }
 function setBufferSize() {
   if (!analyser) return;
-  analyser.fftSize = tuning.bass ? 8192 : 4096;
+  analyser.fftSize = (tuning.bass || Math.min.apply(null, tuning.notes.concat(99)) < 36) ? 8192 : 4096; // low strings need a longer window
   buf = new Float32Array(analyser.fftSize);
 }
 function stopListening() {
