@@ -7,6 +7,9 @@ const store = {
   set(k, v) { try { localStorage.setItem('insonified-tuner.' + k, JSON.stringify(v)); } catch (e) {} },
 };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+// inside the iPhone app (Capacitor): native haptics, app-specific settings path
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+function tick(style) { try { if (NATIVE) window.Capacitor.Plugins.Haptics.impact({ style: style || 'MEDIUM' }); } catch (e) {} }
 
 /* ---------------- notes & tunings ---------------- */
 const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
@@ -110,7 +113,7 @@ async function startListening() {
   } catch (e) {
     starting = 0;
     const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
-    say(denied ? 'Microphone is blocked. On iPhone: Settings › Apps › Safari › Microphone › Allow, then reload.' : 'Couldn’t open the microphone (' + (e && e.name || 'error') + ').');
+    say(denied ? (NATIVE ? 'Microphone is off for Tuner. Turn it on in Settings › Apps › Tuner › Microphone.' : 'Microphone is blocked. On iPhone: Settings › Apps › Safari › Microphone › Allow, then reload.') : 'Couldn’t open the microphone (' + (e && e.name || 'error') + ').');
     return;
   }
   if (starting !== token || mode !== 'tune' || document.visibilityState !== 'visible') {
@@ -201,7 +204,7 @@ function render(now) {
   const c = shownCents;
   const a = Math.abs(c);
   // in tune: inside ±3¢ for a moment, stays until it drifts past ±5¢
-  if (a < 3) { if (!nearSince) nearSince = now; if (!inTune && now - nearSince > 220) inTune = true; }
+  if (a < 3) { if (!nearSince) nearSince = now; if (!inTune && now - nearSince > 220) { inTune = true; tick('MEDIUM'); } }
   else { nearSince = 0; if (a > 5) inTune = false; }
   if (inTune !== body.classList.contains('locked')) $('#say').textContent = inTune ? 'In tune: ' + nameOf(curTarget, flat) + octOf(curTarget) : '';
   body.classList.toggle('locked', inTune);
@@ -519,6 +522,7 @@ setBpm(bpm);
 setBeats(beats);
 if (store.get('mode', 'tune') === 'time') setMode('time');
 requestAnimationFrame(frame);
+if (NATIVE) body.classList.add('native');
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
