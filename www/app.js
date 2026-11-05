@@ -123,6 +123,17 @@ let listening = false, everListened = false, stream = null, srcNode = null, anal
 let locked = -1;                  // index of a string the player picked, -1 = auto
 let hist = [], lastHeard = 0, shownCents = 0, curTarget = null, heardMidi = null, heardFreq = 0;
 let inTune = false, nearSince = 0, lastAnalyse = 0;
+// ?demo plays a guitar being tuned, string by string, so the screen can be seen without an instrument
+const DEMO = /[?&]demo\b/.test(location.search);
+let demoT0 = 0, lastRms = 0;
+function demoSignal(now) {
+  const notes = tuning.notes.length ? tuning.notes : [40, 45, 50, 55, 59, 64];
+  const starts = [-38, 27, -18, 44, -11, 22];
+  const PH = 4600, t = Math.max(0, now - demoT0) % (PH * notes.length), i = Math.floor(t / PH), p = (t % PH) / 1000;
+  if (p > 4.1) return null;                                  // a breath between strings
+  const c = starts[i % starts.length] * Math.exp(-p / 0.75) + Math.sin(p * 9) * 0.35 * Math.exp(-p / 2);
+  return { freq: freqOf(notes[i]) * Math.pow(2, c / 1200), clarity: 1, rms: 0.09 * Math.exp(-p / 2.2) };
+}
 const noteEl = $('#note'), tsub = $('#tsub');
 
 let starting = 0;
@@ -132,6 +143,13 @@ async function startListening() {
   stopMetronome();
   session('play-and-record');
   audio();
+  if (DEMO) {
+    starting = 0; listening = true; everListened = true; demoT0 = performance.now();
+    hist = []; lastHeard = 0; curTarget = null;
+    body.classList.remove('idle'); body.classList.add('listening');
+    tsub.innerHTML = '<span class="hint">Demo · play a string</span>';
+    return;
+  }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     starting = 0;
     say(location.protocol === 'https:' || location.hostname === 'localhost'
@@ -195,11 +213,13 @@ function nearestString(m) {
 }
 
 function analyse(now) {
-  if (!listening || !analyser) return;
+  if (!listening || (!analyser && !DEMO)) return;
   if (now - lastAnalyse < 30) return;
   lastAnalyse = now;
-  analyser.getFloatTimeDomainData(buf);
-  const r = window.detectPitch(buf, ctx.sampleRate, tuning.bass ? 28 : 45, 1400);
+  let r;
+  if (DEMO) r = demoSignal(now);
+  else { analyser.getFloatTimeDomainData(buf); r = window.detectPitch(buf, ctx.sampleRate, tuning.bass ? 28 : 45, 1400); }
+  lastRms = r ? r.rms : lastRms * 0.9;
   if (r && r.clarity > 0.9) {
     hist.push(r.freq); if (hist.length > 5) hist.shift();
     const sorted = hist.slice().sort((a, b) => a - b);
@@ -214,7 +234,10 @@ function analyse(now) {
     else if (tuning.notes.length) { sIdx = nearestString(m); target = tuning.notes[sIdx]; }
     else target = Math.round(m);
     const cents = (m - target) * 100;
-    if (target !== curTarget) { curTarget = target; shownCents = cents; nearSince = 0; inTune = false; }
+    if (target !== curTarget) {
+      curTarget = target; shownCents = cents; nearSince = 0; inTune = false;
+      noteEl.classList.remove('swap'); void noteEl.offsetWidth; noteEl.classList.add('swap');
+    }
     else shownCents += (cents - shownCents) * 0.45;
     lastHeard = now;
     markString(sIdx);
@@ -230,12 +253,19 @@ function analyse(now) {
   }
 }
 
+// the moment it locks: the disc settles into the Insonified mark, a red bloom, a firm tap
+function lockMoment() {
+  tick('HEAVY');
+  if (reduced.matches) return;
+  for (const el of [$('#bloom'), $('#disc')]) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
+  spawnRing(1, true);
+}
 function render(now) {
   const flat = !!tuning.flat;
   const c = shownCents;
   const a = Math.abs(c);
   // in tune: inside ±3¢ for a moment, stays until it drifts past ±5¢
-  if (a < 3) { if (!nearSince) nearSince = now; if (!inTune && now - nearSince > 220) { inTune = true; tick('MEDIUM'); } }
+  if (a < 3) { if (!nearSince) nearSince = now; if (!inTune && now - nearSince > 220) { inTune = true; lockMoment(); } }
   else { nearSince = 0; if (a > 5) inTune = false; }
   if (inTune !== body.classList.contains('locked')) $('#say').textContent = inTune ? 'In tune: ' + nameOf(curTarget, flat) + octOf(curTarget) : '';
   body.classList.toggle('locked', inTune);
@@ -448,6 +478,7 @@ function animateBeat() {
   body.style.setProperty('--pulse', (0.22 + fl * (big ? 0.78 : 0.42)).toFixed(3));
   if (e.n !== shownBeat) {
     shownBeat = e.n;
+    spawnRing(big ? 1 : 0.45, big);
     [...$('#bdots').children].forEach((d, k) => d.classList.toggle('on', k === e.i));
   }
 }
@@ -536,21 +567,56 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ================= frame loop ================= */
+/* needle physics: a sprung, slightly damped line, like a VU meter needle */
+let vel = 0, lastFrame = 0;
+/* strobe: stripes drift with the error and stand still in tune */
+const strobe = $('#strobe'); let strobeX = 0;
+/* sound rings: record grooves spreading from the disc while a note rings */
+const rc = $('#rings'), rctx = rc.getContext('2d'); let rings = [], lastSpawn = 0, discC = { x: 0, y: 0, r: 0 };
+function sizeRings() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  rc.width = innerWidth * dpr; rc.height = innerHeight * dpr; rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const b = $('#disc').getBoundingClientRect(); discC = { x: b.left + b.width / 2, y: b.top + b.height / 2, r: b.width / 2 };
+}
+addEventListener('resize', sizeRings);
+function spawnRing(amp, strong) { if (!reduced.matches) rings.push({ t: performance.now(), a: Math.min(1, amp), w: strong ? 2 : 1.2 }); }
+function drawRings(now) {
+  rctx.clearRect(0, 0, rc.width, rc.height);
+  rings = rings.filter((g) => now - g.t < 2400);
+  rctx.strokeStyle = '#F4F1EA';
+  for (const g of rings) {
+    const age = (now - g.t) / 2400;
+    rctx.globalAlpha = g.a * (1 - age) * (1 - age) * 0.6;
+    rctx.lineWidth = g.w;
+    rctx.beginPath(); rctx.arc(discC.x, discC.y, discC.r + 6 + age * Math.max(innerWidth, innerHeight) * 0.55, 0, Math.PI * 2); rctx.stroke();
+  }
+  rctx.globalAlpha = 1;
+}
 function frame(now) {
+  const dt = Math.min(0.05, (now - (lastFrame || now)) / 1000); lastFrame = now;
   analyse(now);
   animateBeat();
   if (!playing || reduced.matches) {
-    const k = listening ? 0.22 : 0.12;
-    seam += (seamTarget - seam) * k;
-    if (Math.abs(seamTarget - seam) < 0.05) seam = seamTarget;
+    if (listening && !reduced.matches) {
+      vel += (seamTarget - seam) * 0.085; vel *= 0.76; seam += vel;
+    } else {
+      vel = 0; seam += (seamTarget - seam) * 0.12;
+      if (Math.abs(seamTarget - seam) < 0.05) seam = seamTarget;
+    }
   }
   drawSeam(seam);
+  const heard = listening && lastHeard && now - lastHeard < 600;
+  strobe.classList.toggle('on', !!heard);
+  if (heard && !reduced.matches) { strobeX += shownCents * 3.2 * dt; strobe.style.backgroundPositionX = strobeX.toFixed(1) + 'px'; }
+  if (heard && now - lastSpawn > 240 && lastRms > 0.004) { lastSpawn = now; spawnRing(Math.min(1, lastRms * 14), false); }
+  drawRings(now);
   requestAnimationFrame(frame);
 }
 
 /* ================= boot ================= */
 sheet.inert = true;
 drawScale();
+sizeRings();
 setTuning(tuning);
 setA4(A4);
 setBpm(bpm);
