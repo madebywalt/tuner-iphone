@@ -17,13 +17,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     /// Mic in, sound out of the main speaker (not the earpiece), and keep playing
     /// with the ringer switch on silent. Other apps' audio (a backing track) keeps going.
     private func configureAudio() {
-        let session = AVAudioSession.sharedInstance()
-        do {
-            try session.setCategory(.playAndRecord, mode: .measurement,
-                                    options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
-            try session.setActive(true)
-        } catch {
-            print("Tuner audio session: \(error)")
+        // Activating a session can block, so do it off the main thread (Xcode flags it otherwise).
+        DispatchQueue.global(qos: .userInitiated).async {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.playAndRecord, mode: .measurement,
+                                        options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
+                try session.setActive(true)
+            } catch {
+                print("Tuner audio session: \(error)")
+            }
         }
     }
 
