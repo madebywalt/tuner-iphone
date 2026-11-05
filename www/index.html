@@ -50,8 +50,8 @@
   --gutter:clamp(16px,4vw,40px);
   --top:max(18px,env(safe-area-inset-top));
   --bot:max(18px,env(safe-area-inset-bottom));
-  --d:min(56vw,30svh,300px);               /* the disc */
-  --cy:calc(var(--top) + 60px + var(--d) / 2 + 2svh);
+  --d:min(54vw,28svh,300px);               /* the disc */
+  --cy:calc(var(--top) + 84px + var(--d) / 2 + 1svh);
   --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
 }
 *{box-sizing:border-box}
@@ -70,7 +70,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 .locked #ring{opacity:1}
 /* centre marks: where the seam wants to be */
 .mark{position:fixed;z-index:3;left:50%;width:2px;margin-left:-1px;height:14px;background:var(--signal);pointer-events:none;transition:opacity .3s}
-.mark.t{top:calc(var(--cy) - var(--d) / 2 - 26px)}
+.mark.t{top:calc(var(--cy) - var(--d) / 2 - 30px);height:20px}
 .mark.b{top:calc(var(--cy) + var(--d) / 2 + 12px)}
 .time .mark{opacity:0}
 
@@ -104,9 +104,15 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 .edge{position:absolute;top:var(--cy);transform:translateY(-50%);opacity:.55;line-height:0}
 .edge.l{left:var(--gutter)}.edge.r{right:var(--gutter)}
 .time .edge{opacity:0}
+/* the dial: a calibrated cents scale the seam reads against */
+#scale{position:absolute;left:0;top:calc(var(--cy) - var(--d) / 2 - 46px);width:100%;height:30px;overflow:visible;transition:opacity .3s}
+#scale line{stroke:var(--paper);stroke-width:1}
+#scale line.mj{stroke-width:1.5}
+#scale text{fill:var(--paper);font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;text-anchor:middle;opacity:.6}
+.time #scale{opacity:0}
 
-.readout{position:absolute;left:0;right:0;top:calc(var(--cy) + var(--d) / 2 + 34px);text-align:center}
-.big{font-weight:800;font-size:clamp(76px,min(25vw,15svh),150px);line-height:.86;letter-spacing:-.04em;display:inline-flex;align-items:flex-start;justify-content:center;min-height:.86em;
+.readout{position:absolute;left:0;right:0;top:calc(var(--cy) + var(--d) / 2 + 28px);text-align:center}
+.big{font-weight:800;font-size:clamp(64px,min(24vw,13svh),150px);line-height:.86;letter-spacing:-.04em;display:inline-flex;align-items:flex-start;justify-content:center;min-height:.86em;
   font-variant-numeric:tabular-nums}
 .big sup{font-size:.3em;letter-spacing:0;margin:.14em 0 0 .06em;font-weight:800;opacity:.8}
 .g{display:inline-block;height:.78em;width:auto;aspect-ratio:10/16;vertical-align:-.04em;fill:none;stroke:currentColor;stroke-linecap:butt;overflow:visible;margin-left:.04em}
@@ -120,28 +126,44 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 .controls{position:absolute;left:0;right:0;bottom:0;padding:0 var(--gutter) var(--bot);display:grid;gap:10px;max-width:560px;margin:0 auto}
 .panel[hidden]{display:none}
 .panel{display:grid;gap:10px}
-.pill{height:52px;border:1.5px solid var(--paper);border-radius:14px;display:flex;align-items:center;justify-content:center;gap:10px;
+.pill{height:56px;border:1.5px solid var(--paper);border-radius:999px;display:flex;align-items:center;justify-content:center;gap:10px;
   font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;transition:background .15s,color .15s}
 .pill:active,.pill.on{background:var(--paper);color:#000}
-.pill:focus-visible,.modes button:focus-visible,.str:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
-.tuning{justify-content:space-between;padding:0 16px}
-.tuning .notes{opacity:.6;letter-spacing:.22em}
-.strings{display:grid;grid-template-columns:repeat(var(--n,6),1fr);gap:6px}
-.str{height:56px;border:1.5px solid var(--paper);border-radius:14px;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;position:relative;transition:background .15s,color .15s}
-.str.on{background:var(--paper);color:#000}
-.str .lk{position:absolute;top:6px;right:7px;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:0}
+.pill:focus-visible,.modes button:focus-visible,.step:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
+.tuning{height:44px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 2px;border-bottom:1.5px solid var(--paper);
+  font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.tuning .notes{opacity:.55;letter-spacing:.22em;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.tuning .notes::after{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg)}
+.tuning:focus-visible{outline:2px solid var(--paper);outline-offset:4px}
+/* strings drawn as strings: note on top, a line below, heavier for the wound low strings */
+.strings{display:grid;grid-template-columns:repeat(var(--n,6),1fr);gap:2px}
+.str{height:84px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:6px;gap:8px;position:relative;
+  font-weight:800;font-size:22px;line-height:1;opacity:.5;transition:opacity .2s}
+.str .nt{display:inline-flex;align-items:flex-start}
+.str sup{font-size:10px;margin:-2px 0 0 1px;opacity:.7}
+.str::after{content:"";flex:1;width:var(--g,1.5px);background:var(--paper);border-radius:2px;transition:width .2s,transform .2s}
+.str.on{opacity:1}
+.str.on::after{width:calc(var(--g,1.5px) + 2.5px)}
+.str .lk{position:absolute;bottom:-2px;width:7px;height:7px;border-radius:50%;background:var(--paper);opacity:0;transition:opacity .2s}
+.str.lock{opacity:1}
 .str.lock .lk{opacity:1}
-.str sup{font-size:10px;margin:-10px 0 0 1px;opacity:.7}
-.chrom{height:56px;display:flex;align-items:center;justify-content:center;opacity:.6}
+.str:focus-visible{outline:2px solid var(--paper);outline-offset:2px;border-radius:10px}
+.chrom{height:84px;display:flex;align-items:center;justify-content:center;opacity:.6}
 
-.row3{display:grid;grid-template-columns:64px 1fr 64px;gap:8px}
-.step{font-family:'Outfit';font-weight:800;font-size:26px;letter-spacing:0}
+/* − / + flank the tempo itself */
+.tempo{display:flex;align-items:center;justify-content:center;gap:clamp(8px,4vw,28px)}
+.step{width:56px;height:56px;border-radius:50%;border:1.5px solid var(--paper);font-family:'Outfit';font-weight:800;font-size:28px;line-height:1;
+  display:grid;place-items:center;flex:none;transition:background .15s,color .15s}
+.step:active{background:var(--paper);color:#000}
+.tap{width:100%}
 .beats{display:flex;align-items:center;justify-content:space-between;height:44px;padding:0 4px}
 .bdots{display:flex;gap:9px;align-items:center}
 .bdots i{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--paper);transition:background .06s}
 .bdots i.a{width:13px;height:13px}
 .bdots i.on{background:var(--paper)}
-.bpmzone{touch-action:none;cursor:ew-resize}
+.bpmzone{touch-action:none;cursor:ew-resize;min-width:2.1em}
+/* idle: nothing reserved for a note that isn't there yet */
+.idle .big:empty{min-height:0}
 
 /* ---------- sheet ---------- */
 .scrim{position:fixed;inset:0;z-index:20;background:rgba(10,10,9,.55);opacity:0;pointer-events:none;transition:opacity .25s}
@@ -199,6 +221,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
     </nav>
   </header>
 
+  <svg id="scale" aria-hidden="true"></svg>
   <span class="edge l" aria-hidden="true"><svg class="g" viewBox="0 0 10 16"><path d="M2.4 .4V15c3.4-1.6 6.4-3.6 6-6.2-.4-2.4-3.6-2.2-6-.2" stroke-width="1.9"/></svg></span><span class="edge r" aria-hidden="true"><svg class="g" viewBox="0 0 10 16"><path d="M3.6 2v13.4M6.6.8v13.4" stroke-width="1.5"/><path d="M1 6.6l8-1.8M1 11.2l8-1.8" stroke-width="2.3"/></svg></span>
 
   <section class="readout">
@@ -207,14 +230,18 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
       <div class="sub mono" id="tsub" aria-hidden="true"><span class="hint">Tap the red dot to listen</span></div>
     </div>
     <div id="time-read" hidden>
-      <div class="big bpmzone" id="bpm" data-hit role="slider" aria-label="Tempo" aria-valuemin="30" aria-valuemax="300" tabindex="0">120</div>
+      <div class="tempo">
+        <button class="step" id="minus" aria-label="Slower">−</button>
+        <div class="big bpmzone" id="bpm" data-hit role="slider" aria-label="Tempo" aria-valuemin="30" aria-valuemax="300" tabindex="0">120</div>
+        <button class="step" id="plus" aria-label="Faster">+</button>
+      </div>
       <div class="sub mono"><span id="bpmword">Allegro</span><span class="dim">BPM · drag to set</span></div>
     </div>
   </section>
 
   <div class="controls">
     <div class="panel" id="p-tune">
-      <button class="pill tuning" id="tuning-btn" aria-haspopup="dialog"><span id="tuning-name">Standard</span><span class="notes" id="tuning-notes">E A D G B E</span></button>
+      <button class="tuning" id="tuning-btn" aria-haspopup="dialog"><span id="tuning-name">Standard</span><span class="notes" id="tuning-notes">E A D G B E</span></button>
       <div class="strings" id="strings"></div>
     </div>
     <div class="panel" id="p-time" hidden>
@@ -222,11 +249,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
         <button class="mono" id="meter" aria-label="Beats per bar">Beats <span id="meter-n">4</span></button>
         <div class="bdots" id="bdots" aria-hidden="true"></div>
       </div>
-      <div class="row3">
-        <button class="pill step" id="minus" aria-label="Slower">−</button>
-        <button class="pill" id="tap">Tap tempo</button>
-        <button class="pill step" id="plus" aria-label="Faster">+</button>
-      </div>
+      <button class="pill tap" id="tap">Tap tempo</button>
     </div>
   </div>
 </div>

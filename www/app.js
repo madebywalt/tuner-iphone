@@ -96,7 +96,20 @@ async function wakeUpdate() {
 /* ---------------- the seam ---------------- */
 const light = $('#light');
 let seam = 0, seamTarget = 0, W = innerWidth;
-addEventListener('resize', () => { W = innerWidth; });
+const seamRange = () => Math.min(W * 0.44, 420);   // ±50¢ maps to ± this many px
+function drawScale() {
+  const svg = $('#scale'); if (!svg) return;
+  const R = seamRange(), cx = W / 2; let out = '';
+  for (let c = -50; c <= 50; c += 5) {
+    const x = (cx + (c / 50) * R).toFixed(1), major = c % 25 === 0, mid = c % 10 === 0;
+    if (c === 0) continue;                      // the red mark is the zero
+    out += '<line x1="' + x + '" x2="' + x + '" y1="' + (major ? 14 : mid ? 18 : 21) + '" y2="30"' + (major ? ' class="mj"' : '') + '/>';
+    if (major) out += '<text x="' + x + '" y="9">' + Math.abs(c) + '</text>';
+  }
+  out += '<text x="' + cx + '" y="9">0</text>';
+  svg.innerHTML = out;
+}
+addEventListener('resize', () => { W = innerWidth; drawScale(); });
 function drawSeam(x) { light.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0)'; }
 
 /* ---------------- message ---------------- */
@@ -240,7 +253,7 @@ function render(now) {
   }
   tsub.innerHTML = line;
   const clamped = Math.max(-50, Math.min(50, c));
-  seamTarget = (inTune ? 0 : clamped / 50) * Math.min(W * 0.44, 420);
+  seamTarget = (inTune ? 0 : clamped / 50) * seamRange();
 }
 
 /* strings row */
@@ -256,7 +269,10 @@ function buildStrings() {
   tuning.notes.forEach((m, i) => {
     const b = document.createElement('button');
     b.className = 'str';
-    b.innerHTML = noteHTML(m, tuning.flat, false) + '<sup>' + octOf(m) + '</sup><i class="lk"></i>';
+    b.innerHTML = '<span class="nt">' + noteHTML(m, tuning.flat, false) + '<sup>' + octOf(m) + '</sup></span><i class="lk"></i>';
+    // wound low strings draw heavier: gauge by pitch
+    const lo = Math.min.apply(null, tuning.notes), hi = Math.max.apply(null, tuning.notes);
+    b.style.setProperty('--g', (1.2 + 2.6 * (hi === lo ? 0.5 : (hi - m) / (hi - lo))).toFixed(2) + 'px');
     b.setAttribute('aria-label', 'String ' + (tuning.notes.length - i) + ', ' + nameOf(m, tuning.flat) + octOf(m) + '. Tap to lock and hear it.');
     b.addEventListener('click', () => {
       if (locked === i) { locked = -1; }
@@ -534,6 +550,7 @@ function frame(now) {
 
 /* ================= boot ================= */
 sheet.inert = true;
+drawScale();
 setTuning(tuning);
 setA4(A4);
 setBpm(bpm);
