@@ -1,0 +1,13 @@
+{
+  "appId": "com.swampkitten.insonifiedtuner",
+  "appName": "Tuner",
+  "webDir": "www",
+  "backgroundColor": "#161513",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#161513",
+    "preferredContentMode": "mobile",
+    "scheme": "Tuner"
+  }
+}

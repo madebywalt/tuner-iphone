@@ -1,0 +1,525 @@
+(() => {
+'use strict';
+const $ = (s) => document.querySelector(s);
+const body = document.body;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('insonified-tuner.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('insonified-tuner.' + k, JSON.stringify(v)); } catch (e) {} },
+};
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+/* ---------------- notes & tunings ---------------- */
+const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+const TUNINGS = [
+  { id: 'standard', name: 'Standard', group: 'Guitar', notes: [40, 45, 50, 55, 59, 64] },
+  { id: 'dropd', name: 'Drop D', group: 'Guitar', notes: [38, 45, 50, 55, 59, 64] },
+  { id: 'eb', name: 'E♭ Standard', group: 'Guitar', notes: [39, 44, 49, 54, 58, 63], flat: true },
+  { id: 'dropcs', name: 'Drop C♯', group: 'Guitar', notes: [37, 44, 49, 54, 58, 63] },
+  { id: 'dstd', name: 'D Standard', group: 'Guitar', notes: [38, 43, 48, 53, 57, 62] },
+  { id: 'dropc', name: 'Drop C', group: 'Guitar', notes: [36, 43, 48, 53, 57, 62] },
+  { id: 'dadgad', name: 'DADGAD', group: 'Guitar', notes: [38, 45, 50, 55, 57, 62] },
+  { id: 'openg', name: 'Open G', group: 'Guitar', notes: [38, 43, 50, 55, 59, 62] },
+  { id: 'opend', name: 'Open D', group: 'Guitar', notes: [38, 45, 50, 54, 57, 62] },
+  { id: 'opene', name: 'Open E', group: 'Guitar', notes: [40, 47, 52, 56, 59, 64] },
+  { id: 'bass', name: 'Bass Standard', group: 'Bass', notes: [28, 33, 38, 43], bass: true },
+  { id: 'bassdropd', name: 'Bass Drop D', group: 'Bass', notes: [26, 33, 38, 43], bass: true },
+  { id: 'uke', name: 'Ukulele', group: 'Other', notes: [67, 60, 64, 69] },
+  { id: 'chromatic', name: 'Chromatic', group: 'Other', notes: [] },
+];
+let tuning = TUNINGS.find((t) => t.id === store.get('tuning', 'standard')) || TUNINGS[0];
+let A4 = store.get('a4', 440);
+const nameOf = (m, flat) => (flat ? FLAT : SHARP)[((m % 12) + 12) % 12];
+const octOf = (m) => Math.floor(m / 12) - 1;
+const midiOf = (f) => 69 + 12 * Math.log2(f / A4);
+const freqOf = (m) => A4 * Math.pow(2, (m - 69) / 12);
+// the brand fonts have no ♭/♯, so accidentals are drawn
+const GLYPH = {
+  '♯': '<svg class="g" viewBox="0 0 10 16" aria-hidden="true"><path d="M3.6 2v13.4M6.6.8v13.4" stroke-width="1.5"/><path d="M1 6.6l8-1.8M1 11.2l8-1.8" stroke-width="2.3"/></svg>',
+  '♭': '<svg class="g" viewBox="0 0 10 16" aria-hidden="true"><path d="M2.4 .4V15c3.4-1.6 6.4-3.6 6-6.2-.4-2.4-3.6-2.2-6-.2" stroke-width="1.9"/></svg>',
+};
+const glyphs = (str) => str.replace(/[♯♭]/g, (c) => GLYPH[c]);
+function noteHTML(m, flat, withOct) {
+  const n = nameOf(m, flat);
+  const base = n[0], acc = n.slice(1);
+  return base + (acc ? '<span class="acc">' + GLYPH[acc] + '</span>' : '') + (withOct ? '<sup>' + octOf(m) + '</sup>' : '');
+}
+
+/* ---------------- audio context ---------------- */
+let ctx = null, master = null;
+function audio() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC({ latencyHint: 'interactive' });
+    master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+    // iOS 'interrupted' (calls, Siri): try to come back when it ends
+    ctx.onstatechange = () => { if (ctx.state === 'interrupted' && (listening || playing)) ctx.resume().catch(() => {}); };
+  }
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  return ctx;
+}
+function session(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {} }
+
+/* keep the screen awake while working */
+let wake = null;
+async function wakeUpdate() {
+  const want = listening || playing;
+  try {
+    if (want && !wake && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      wake = await navigator.wakeLock.request('screen');
+      wake.addEventListener('release', () => { wake = null; });
+    } else if (!want && wake) { await wake.release(); wake = null; }
+  } catch (e) { wake = null; }
+}
+
+/* ---------------- the seam ---------------- */
+const light = $('#light');
+let seam = 0, seamTarget = 0, W = innerWidth;
+addEventListener('resize', () => { W = innerWidth; });
+function drawSeam(x) { light.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0)'; }
+
+/* ---------------- message ---------------- */
+const msg = $('#msg');
+let msgT;
+function say(text, ms) { msg.textContent = text; msg.classList.add('on'); clearTimeout(msgT); if (ms) msgT = setTimeout(() => msg.classList.remove('on'), ms); }
+msg.addEventListener('click', () => msg.classList.remove('on'));
+
+/* ================= TUNER ================= */
+let listening = false, everListened = false, stream = null, srcNode = null, analyser = null, buf = null;
+let locked = -1;                  // index of a string the player picked, -1 = auto
+let hist = [], lastHeard = 0, shownCents = 0, curTarget = null, heardMidi = null, heardFreq = 0;
+let inTune = false, nearSince = 0, lastAnalyse = 0;
+const noteEl = $('#note'), tsub = $('#tsub');
+
+let starting = 0;
+async function startListening() {
+  if (listening || starting) return;
+  const token = starting = Date.now();
+  stopMetronome();
+  session('play-and-record');
+  audio();
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    starting = 0;
+    say(location.protocol === 'https:' || location.hostname === 'localhost'
+      ? 'This browser can’t use the microphone. Try Safari or Chrome.'
+      : 'The tuner needs a secure (https) link to use the microphone.');
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    starting = 0;
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    say(denied ? 'Microphone is blocked. On iPhone: Settings › Apps › Safari › Microphone › Allow, then reload.' : 'Couldn’t open the microphone (' + (e && e.name || 'error') + ').');
+    return;
+  }
+  if (starting !== token || mode !== 'tune' || document.visibilityState !== 'visible') {
+    stream.getTracks().forEach((t) => t.stop()); stream = null;
+    if (starting === token) starting = 0;
+    return;
+  }
+  starting = 0;
+  await ctx.resume().catch(() => {});
+  stream.getAudioTracks().forEach((t) => { t.onended = () => stopListening(); });
+  srcNode = ctx.createMediaStreamSource(stream);
+  analyser = ctx.createAnalyser();
+  setBufferSize();
+  srcNode.connect(analyser);
+  listening = true; everListened = true;
+  hist = []; lastHeard = 0; curTarget = null;
+  body.classList.remove('idle'); body.classList.add('listening');
+  $('#dot').setAttribute('aria-label', 'Stop listening');
+  tsub.innerHTML = '<span class="hint">Play a string</span>';
+  wakeUpdate();
+}
+function setBufferSize() {
+  if (!analyser) return;
+  analyser.fftSize = tuning.bass ? 8192 : 4096;
+  buf = new Float32Array(analyser.fftSize);
+}
+function stopListening() {
+  starting = 0;
+  if (!listening) return;
+  listening = false;
+  try { stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+  try { srcNode.disconnect(); } catch (e) {}
+  stream = srcNode = analyser = null;
+  body.classList.remove('listening', 'locked'); body.classList.add('idle');
+  inTune = false;
+  $('#dot').setAttribute('aria-label', 'Start listening');
+  noteEl.innerHTML = '';
+  tsub.innerHTML = '<span class="hint">Tap the red dot to listen</span>';
+  seamTarget = 0;
+  markString(-1);
+  wakeUpdate();
+}
+
+function nearestString(m) {
+  let best = -1, bd = Infinity;
+  tuning.notes.forEach((n, i) => { const d = Math.abs(m - n); if (d < bd) { bd = d; best = i; } });
+  return best;
+}
+
+function analyse(now) {
+  if (!listening || !analyser) return;
+  if (now - lastAnalyse < 30) return;
+  lastAnalyse = now;
+  analyser.getFloatTimeDomainData(buf);
+  const r = window.detectPitch(buf, ctx.sampleRate, tuning.bass ? 28 : 55, 1400);
+  if (r && r.clarity > 0.9) {
+    hist.push(r.freq); if (hist.length > 5) hist.shift();
+    const sorted = hist.slice().sort((a, b) => a - b);
+    const med = sorted[sorted.length >> 1];
+    if (Math.abs(1200 * Math.log2(r.freq / med)) > 40 && hist.length > 2) return; // a glitch, not a note
+    const f = hist.length >= 3 ? med : r.freq;
+    heardFreq = f;
+    const m = midiOf(f);
+    heardMidi = Math.round(m);
+    let target, sIdx = -1;
+    if (locked >= 0 && tuning.notes.length) { sIdx = locked; target = tuning.notes[locked]; }
+    else if (tuning.notes.length) { sIdx = nearestString(m); target = tuning.notes[sIdx]; }
+    else target = Math.round(m);
+    const cents = (m - target) * 100;
+    if (target !== curTarget) { curTarget = target; shownCents = cents; nearSince = 0; inTune = false; }
+    else shownCents += (cents - shownCents) * 0.45;
+    lastHeard = now;
+    markString(sIdx);
+    render(now);
+  } else if (lastHeard && now - lastHeard > 1400) {
+    lastHeard = 0; curTarget = null; inTune = false;
+    body.classList.remove('locked');
+    noteEl.innerHTML = '';
+    noteEl.style.opacity = '';
+    tsub.innerHTML = '<span class="hint">Play a string</span>';
+    seamTarget = 0;
+    markString(locked);
+  }
+}
+
+function render(now) {
+  const flat = !!tuning.flat;
+  const c = shownCents;
+  const a = Math.abs(c);
+  // in tune: inside ±3¢ for a moment, stays until it drifts past ±5¢
+  if (a < 3) { if (!nearSince) nearSince = now; if (!inTune && now - nearSince > 220) inTune = true; }
+  else { nearSince = 0; if (a > 5) inTune = false; }
+  if (inTune !== body.classList.contains('locked')) $('#say').textContent = inTune ? 'In tune: ' + nameOf(curTarget, flat) + octOf(curTarget) : '';
+  body.classList.toggle('locked', inTune);
+
+  noteEl.innerHTML = noteHTML(curTarget, flat, true);
+  noteEl.setAttribute('aria-label', nameOf(curTarget, flat) + octOf(curTarget));
+  let line;
+  if (a > 50) {
+    line = '<span>' + (c > 0 ? 'Tune down' : 'Tune up') + '</span><span class="dim">hearing ' + glyphs(nameOf(heardMidi, flat)) + octOf(heardMidi) + '</span>';
+  } else if (inTune) {
+    line = '<span>In tune</span><span class="dim">' + heardFreq.toFixed(1) + ' Hz</span>';
+  } else {
+    const r = Math.round(c);
+    line = '<span>' + (r > 0 ? '+' : r < 0 ? '−' : '±') + Math.abs(r) + '¢ ' + (r > 0 ? 'sharp' : r < 0 ? 'flat' : '') + '</span><span class="dim">' + heardFreq.toFixed(1) + ' Hz</span>';
+  }
+  tsub.innerHTML = line;
+  const clamped = Math.max(-50, Math.min(50, c));
+  seamTarget = (inTune ? 0 : clamped / 50) * Math.min(W * 0.44, 420);
+}
+
+/* strings row */
+const stringsEl = $('#strings');
+function buildStrings() {
+  stringsEl.innerHTML = '';
+  if (!tuning.notes.length) {
+    stringsEl.style.setProperty('--n', 1);
+    stringsEl.innerHTML = '<div class="chrom mono">Any note · Chromatic</div>';
+    return;
+  }
+  stringsEl.style.setProperty('--n', tuning.notes.length);
+  tuning.notes.forEach((m, i) => {
+    const b = document.createElement('button');
+    b.className = 'str';
+    b.innerHTML = noteHTML(m, tuning.flat, false) + '<sup>' + octOf(m) + '</sup><i class="lk"></i>';
+    b.setAttribute('aria-label', 'String ' + (tuning.notes.length - i) + ', ' + nameOf(m, tuning.flat) + octOf(m) + '. Tap to lock and hear it.');
+    b.addEventListener('click', () => {
+      if (locked === i) { locked = -1; }
+      else { locked = i; pluck(m); }
+      curTarget = null;
+      updateLockMarks();
+      markString(locked);
+    });
+    stringsEl.appendChild(b);
+  });
+  updateLockMarks();
+}
+function updateLockMarks() {
+  [...stringsEl.children].forEach((el, i) => { el.classList.toggle('lock', i === locked); el.setAttribute('aria-pressed', i === locked ? 'true' : 'false'); });
+}
+let marked = -2;
+function markString(i) {
+  if (i === marked) return; marked = i;
+  [...stringsEl.children].forEach((el, k) => el.classList.toggle('on', k === i));
+}
+
+/* reference tone: a plucked-string voice, tuned exactly */
+let pluckWave = null;
+function pluck(m) {
+  if (!listening) session('playback');
+  const c = audio();
+  if (!pluckWave) {
+    const N = 12, re = new Float32Array(N + 1), im = new Float32Array(N + 1);
+    for (let h = 1; h <= N; h++) im[h] = Math.sin(h * Math.PI * 0.18) / (h * 0.9);
+    pluckWave = c.createPeriodicWave(re, im);
+  }
+  const t = c.currentTime + 0.01, f = freqOf(m);
+  const o = c.createOscillator(), lp = c.createBiquadFilter(), g = c.createGain();
+  o.setPeriodicWave(pluckWave); o.frequency.value = f;
+  lp.type = 'lowpass'; lp.Q.value = 0.7;
+  lp.frequency.setValueAtTime(Math.min(f * 14, 9000), t);
+  lp.frequency.exponentialRampToValueAtTime(Math.max(f * 1.5, 200), t + 2.2);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.5, t + 0.006);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+  o.connect(lp).connect(g).connect(master);
+  o.start(t); o.stop(t + 2.7);
+}
+
+/* tuning sheet */
+const sheet = $('#sheet'), opts = $('#opts');
+function setTuning(t) {
+  tuning = t; store.set('tuning', t.id);
+  locked = -1; curTarget = null;
+  $('#tuning-name').innerHTML = glyphs(t.name);
+  $('#tuning-notes').innerHTML = t.notes.length ? glyphs(t.notes.map((m) => nameOf(m, t.flat)).join(' ')) : 'Any note';
+  buildStrings(); marked = -2; markString(-1);
+  setBufferSize();
+}
+function buildOpts() {
+  opts.innerHTML = '';
+  let g = '';
+  TUNINGS.forEach((t) => {
+    if (t.group !== g) { g = t.group; const h = document.createElement('div'); h.className = 'grp mono'; h.textContent = g; opts.appendChild(h); }
+    const b = document.createElement('button');
+    b.className = 'opt' + (t === tuning ? ' sel' : '');
+    b.innerHTML = '<b>' + glyphs(t.name) + '</b><span class="mono">' + (t.notes.length ? glyphs(t.notes.map((m) => nameOf(m, t.flat)).join(' ')) : 'Any note') + '</span>';
+    b.setAttribute('aria-label', t.name.replace('♯', ' sharp').replace('♭', ' flat'));
+    b.addEventListener('click', () => { setTuning(t); closeSheet(); });
+    opts.appendChild(b);
+  });
+}
+let lastFocus = null;
+function openSheet() {
+  buildOpts(); lastFocus = document.activeElement;
+  body.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); sheet.inert = false; $('.ui').inert = true;
+  setTimeout(() => (opts.querySelector('.sel') || opts.querySelector('.opt')).focus({ preventScroll: true }), 60);
+}
+function closeSheet() {
+  body.classList.remove('open'); sheet.setAttribute('aria-hidden', 'true'); sheet.inert = true; $('.ui').inert = false;
+  if (lastFocus) lastFocus.focus({ preventScroll: true });
+}
+$('#tuning-btn').addEventListener('click', openSheet);
+$('#scrim').addEventListener('click', closeSheet);
+$('#done').addEventListener('click', closeSheet);
+function setA4(v) { A4 = Math.max(415, Math.min(466, v)); store.set('a4', A4); $('#a4').textContent = A4 + ' Hz'; curTarget = null; }
+$('#a-minus').addEventListener('click', () => setA4(A4 - 1));
+$('#a-plus').addEventListener('click', () => setA4(A4 + 1));
+// swipe the sheet down to close
+(() => {
+  let y0 = null;
+  sheet.addEventListener('touchstart', (e) => { y0 = sheet.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => { if (y0 == null) return; const dy = e.touches[0].clientY - y0; if (dy > 0) sheet.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
+  sheet.addEventListener('touchend', (e) => {
+    if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; sheet.style.transform = '';
+    if (dy > 90) closeSheet();
+  });
+})();
+
+/* ================= METRONOME ================= */
+let bpm = store.get('bpm', 120), beats = store.get('beats', 4);
+let playing = false, nextTime = 0, beatNo = 0, schedTimer = null, log = [];
+const bpmEl = $('#bpm');
+
+function word(b) {
+  return b < 40 ? 'Grave' : b < 60 ? 'Largo' : b < 66 ? 'Larghetto' : b < 76 ? 'Adagio' : b < 108 ? 'Andante'
+    : b < 120 ? 'Moderato' : b < 168 ? 'Allegro' : b < 200 ? 'Presto' : 'Prestissimo';
+}
+function setBpm(v) {
+  bpm = Math.max(30, Math.min(300, Math.round(v)));
+  bpmEl.textContent = bpm; bpmEl.setAttribute('aria-valuenow', bpm);
+  $('#bpmword').textContent = word(bpm);
+  store.set('bpm', bpm);
+}
+function setBeats(n) {
+  beats = n; store.set('beats', n);
+  $('#meter-n').textContent = n;
+  const d = $('#bdots'); d.innerHTML = '';
+  for (let i = 0; i < n; i++) { const e = document.createElement('i'); if (i === 0 && n > 1) e.className = 'a'; d.appendChild(e); }
+}
+
+function click(time, accent) {
+  const o = ctx.createOscillator(), g = ctx.createGain(), hp = ctx.createBiquadFilter();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(accent ? 2000 : 1350, time);
+  o.frequency.exponentialRampToValueAtTime(accent ? 1500 : 1000, time + 0.03);
+  hp.type = 'highpass'; hp.frequency.value = 500;
+  g.gain.setValueAtTime(0.0001, time);
+  g.gain.exponentialRampToValueAtTime(accent ? 1 : 0.62, time + 0.0015);
+  g.gain.exponentialRampToValueAtTime(0.0001, time + (accent ? 0.075 : 0.05));
+  o.connect(hp).connect(g).connect(master);
+  o.start(time); o.stop(time + 0.09);
+}
+function schedule() {
+  while (nextTime < ctx.currentTime + 0.12) {
+    const i = beatNo % beats;
+    click(nextTime, i === 0 && beats > 1);
+    const dur = 60 / bpm;
+    log.push({ t: nextTime, n: beatNo, i: i, dur: dur });
+    if (log.length > 16) log.shift();
+    nextTime += dur; beatNo++;
+  }
+}
+function startMetronome() {
+  if (playing) return;
+  stopListening();
+  session('playback');           // lets the click play with the ringer switch on silent
+  audio();
+  playing = true; beatNo = 0; log = [];
+  nextTime = ctx.currentTime + 0.08;
+  schedule();
+  schedTimer = setInterval(schedule, 25);
+  body.classList.add('playing');
+  $('#dot').setAttribute('aria-label', 'Stop metronome');
+  wakeUpdate();
+}
+function stopMetronome() {
+  if (!playing) return;
+  playing = false; clearInterval(schedTimer);
+  body.classList.remove('playing');
+  $('#dot').setAttribute('aria-label', 'Start metronome');
+  [...$('#bdots').children].forEach((e) => e.classList.remove('on'));
+  seamTarget = 0;
+  wakeUpdate();
+}
+let shownBeat = -1;
+function animateBeat() {
+  if (!playing || !log.length) return;
+  const now = ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
+  let e = null;
+  for (let k = log.length - 1; k >= 0; k--) if (log[k].t <= now) { e = log[k]; break; }
+  if (!e) return;
+  const since = now - e.t;
+  const s = e.n + Math.min(1.5, since / e.dur);
+  if (!reduced.matches) { seamTarget = seam = -Math.cos(Math.PI * s) * Math.min(W * 0.36, 340); }
+  const fl = Math.max(0, 1 - since / 0.16);
+  const big = e.i === 0 && beats > 1;
+  body.style.setProperty('--pulse', (0.22 + fl * (big ? 0.78 : 0.42)).toFixed(3));
+  if (e.n !== shownBeat) {
+    shownBeat = e.n;
+    [...$('#bdots').children].forEach((d, k) => d.classList.toggle('on', k === e.i));
+  }
+}
+
+/* tap tempo */
+let taps = [];
+function tapTempo() {
+  const t = performance.now();
+  if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(t); if (taps.length > 6) taps.shift();
+  if (taps.length >= 2) {
+    let sum = 0; for (let i = 1; i < taps.length; i++) sum += taps[i] - taps[i - 1];
+    setBpm(60000 / (sum / (taps.length - 1)));
+  }
+  const b = $('#tap'); b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 90);
+}
+$('#tap').addEventListener('pointerdown', (ev) => { ev.preventDefault(); tapTempo(); });
+$('#tap').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapTempo(); } });
+$('#tap').addEventListener('click', (e) => e.preventDefault());
+
+/* hold to repeat − / + */
+function holdRepeat(el, fn) {
+  let t1, t2;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); };
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); fn(); t1 = setTimeout(() => { t2 = setInterval(fn, 70); }, 380); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((n) => el.addEventListener(n, stop));
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
+}
+holdRepeat($('#minus'), () => setBpm(bpm - 1));
+holdRepeat($('#plus'), () => setBpm(bpm + 1));
+$('#meter').addEventListener('click', () => setBeats(beats >= 7 ? 1 : beats + 1));
+
+/* drag the big number */
+(() => {
+  let x0 = 0, y0 = 0, b0 = 0, id = null;
+  bpmEl.addEventListener('pointerdown', (e) => { id = e.pointerId; x0 = e.clientX; y0 = e.clientY; b0 = bpm; bpmEl.setPointerCapture(id); });
+  bpmEl.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; setBpm(b0 + ((e.clientX - x0) - (e.clientY - y0)) / 5); });
+  const end = (e) => { if (e.pointerId === id) id = null; };
+  bpmEl.addEventListener('pointerup', end); bpmEl.addEventListener('pointercancel', end);
+  bpmEl.addEventListener('wheel', (e) => { e.preventDefault(); setBpm(bpm - Math.sign(e.deltaY)); }, { passive: false });
+  bpmEl.addEventListener('keydown', (e) => {
+    const k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (k) { e.preventDefault(); setBpm(bpm + k); }
+  });
+})();
+
+/* ================= modes & the dot ================= */
+let mode = 'tune';
+function setMode(m) {
+  if (m === mode) return;
+  mode = m;
+  $('#m-tune').setAttribute('aria-pressed', m === 'tune');
+  $('#m-time').setAttribute('aria-pressed', m === 'time');
+  $('#p-tune').hidden = $('#tune-read').hidden = m !== 'tune';
+  $('#p-time').hidden = $('#time-read').hidden = m !== 'time';
+  body.classList.toggle('tune', m === 'tune'); body.classList.toggle('time', m === 'time');
+  seamTarget = 0;
+  if (m === 'time') {
+    stopListening();
+    body.classList.remove('idle');
+    $('#dot').setAttribute('aria-label', 'Start metronome');
+  } else {
+    stopMetronome();
+    body.classList.add('idle');
+    $('#dot').setAttribute('aria-label', 'Start listening');
+    if (everListened) startListening();   // the tap on "Tune" counts as the gesture
+  }
+  store.set('mode', m);
+}
+$('#m-tune').addEventListener('click', () => setMode('tune'));
+$('#m-time').addEventListener('click', () => setMode('time'));
+$('#dot').addEventListener('click', () => {
+  msg.classList.remove('on');
+  if (mode === 'tune') listening ? stopListening() : startListening();
+  else playing ? stopMetronome() : startMetronome();
+});
+addEventListener('keydown', (e) => {
+  if (body.classList.contains('open')) { if (e.key === 'Escape') closeSheet(); return; }
+  if (e.key === ' ' && e.target === document.body) { e.preventDefault(); $('#dot').click(); }
+});
+
+/* phone locked or app switched: let go of the mic, stop the click */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { stopListening(); stopMetronome(); }
+  else wakeUpdate();
+});
+
+/* ================= frame loop ================= */
+function frame(now) {
+  analyse(now);
+  animateBeat();
+  if (!playing || reduced.matches) {
+    const k = listening ? 0.22 : 0.12;
+    seam += (seamTarget - seam) * k;
+    if (Math.abs(seamTarget - seam) < 0.05) seam = seamTarget;
+  }
+  drawSeam(seam);
+  requestAnimationFrame(frame);
+}
+
+/* ================= boot ================= */
+sheet.inert = true;
+setTuning(tuning);
+setA4(A4);
+setBpm(bpm);
+setBeats(beats);
+if (store.get('mode', 'tune') === 'time') setMode('time');
+requestAnimationFrame(frame);
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+})();
