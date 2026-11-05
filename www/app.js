@@ -16,17 +16,35 @@ const SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A�
 const FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
 const TUNINGS = [
   { id: 'standard', name: 'Standard', group: 'Guitar', notes: [40, 45, 50, 55, 59, 64] },
-  { id: 'dropd', name: 'Drop D', group: 'Guitar', notes: [38, 45, 50, 55, 59, 64] },
-  { id: 'eb', name: 'E♭ Standard', group: 'Guitar', notes: [39, 44, 49, 54, 58, 63], flat: true },
-  { id: 'dropcs', name: 'Drop C♯', group: 'Guitar', notes: [37, 44, 49, 54, 58, 63] },
-  { id: 'dstd', name: 'D Standard', group: 'Guitar', notes: [38, 43, 48, 53, 57, 62] },
-  { id: 'dropc', name: 'Drop C', group: 'Guitar', notes: [36, 43, 48, 53, 57, 62] },
-  { id: 'dadgad', name: 'DADGAD', group: 'Guitar', notes: [38, 45, 50, 55, 57, 62] },
-  { id: 'openg', name: 'Open G', group: 'Guitar', notes: [38, 43, 50, 55, 59, 62] },
-  { id: 'opend', name: 'Open D', group: 'Guitar', notes: [38, 45, 50, 54, 57, 62] },
-  { id: 'opene', name: 'Open E', group: 'Guitar', notes: [40, 47, 52, 56, 59, 64] },
+  { id: 'eb', name: 'E♭ Standard', sub: 'Half step down', group: 'Guitar', notes: [39, 44, 49, 54, 58, 63], flat: true },
+  { id: 'dstd', name: 'D Standard', sub: 'Whole step down', group: 'Guitar', notes: [38, 43, 48, 53, 57, 62] },
+  { id: 'up1', name: 'Half step up', sub: '+1', group: 'Guitar', notes: [41, 46, 51, 56, 60, 65] },
+  { id: 'up2', name: 'Whole step up', sub: '+2', group: 'Guitar', notes: [42, 47, 52, 57, 61, 66] },
+  { id: 'fourths', name: 'All Fourths', group: 'Guitar', notes: [40, 45, 50, 55, 60, 65] },
+  { id: 'nst', name: 'New Standard', sub: 'NST', group: 'Guitar', notes: [36, 43, 50, 57, 64, 67] },
+  { id: 'dropd', name: 'Drop D', group: 'Drop', notes: [38, 45, 50, 55, 59, 64] },
+  { id: 'ddropd', name: 'Double Drop D', group: 'Drop', notes: [38, 45, 50, 55, 59, 62] },
+  { id: 'dropcs', name: 'Drop C♯', group: 'Drop', notes: [37, 44, 49, 54, 58, 63] },
+  { id: 'dropc', name: 'Drop C', group: 'Drop', notes: [36, 43, 48, 53, 57, 62] },
+  { id: 'dropb', name: 'Drop B', group: 'Drop', notes: [35, 42, 47, 52, 56, 61] },
+  { id: 'dropa', name: 'Drop A', group: 'Drop', notes: [33, 40, 45, 50, 54, 59] },
+  { id: 'opene', name: 'Open E', group: 'Open', notes: [40, 47, 52, 56, 59, 64] },
+  { id: 'opend', name: 'Open D', group: 'Open', notes: [38, 45, 50, 54, 57, 62] },
+  { id: 'openg', name: 'Open G', group: 'Open', notes: [38, 43, 50, 55, 59, 62] },
+  { id: 'openc', name: 'Open C', group: 'Open', notes: [36, 43, 48, 55, 60, 64] },
+  { id: 'openf', name: 'Open F', group: 'Open', notes: [36, 41, 48, 53, 57, 65] },
+  { id: 'opena', name: 'Open A', group: 'Open', notes: [40, 45, 49, 52, 57, 64] },
+  { id: 'opena2', name: 'Open A 2', group: 'Open', notes: [40, 45, 52, 57, 61, 64] },
+  { id: 'openam', name: 'Open A Minor', group: 'Open', notes: [40, 45, 52, 57, 60, 64] },
+  { id: 'openem', name: 'Open E Minor', group: 'Open', notes: [40, 47, 52, 55, 59, 64] },
+  { id: 'dadgad', name: 'DADGAD', sub: 'D modal', group: 'Modal', notes: [38, 45, 50, 55, 57, 62] },
+  { id: 'gmodal', name: 'G Modal', group: 'Modal', notes: [38, 43, 50, 55, 60, 62] },
+  { id: 'ddaddy', name: 'Double Daddy', group: 'Modal', notes: [38, 45, 50, 50, 57, 62] },
+  { id: 'seven', name: '7-String Standard', group: '7-String', notes: [35, 40, 45, 50, 55, 59, 64] },
+  { id: 'sevendropa', name: '7-String Drop A', group: '7-String', notes: [33, 40, 45, 50, 55, 59, 64] },
   { id: 'bass', name: 'Bass Standard', group: 'Bass', notes: [28, 33, 38, 43], bass: true },
   { id: 'bassdropd', name: 'Bass Drop D', group: 'Bass', notes: [26, 33, 38, 43], bass: true },
+  { id: 'bass5', name: '5-String Bass', group: 'Bass', notes: [23, 28, 33, 38, 43], bass: true },
   { id: 'uke', name: 'Ukulele', group: 'Other', notes: [67, 60, 64, 69] },
   { id: 'chromatic', name: 'Chromatic', group: 'Other', notes: [] },
 ];
@@ -168,7 +186,7 @@ function analyse(now) {
   if (now - lastAnalyse < 30) return;
   lastAnalyse = now;
   analyser.getFloatTimeDomainData(buf);
-  const r = window.detectPitch(buf, ctx.sampleRate, tuning.bass ? 28 : 55, 1400);
+  const r = window.detectPitch(buf, ctx.sampleRate, tuning.bass ? 28 : 45, 1400);
   if (r && r.clarity > 0.9) {
     hist.push(r.freq); if (hist.length > 5) hist.shift();
     const sorted = hist.slice().sort((a, b) => a - b);
@@ -300,7 +318,7 @@ function buildOpts() {
     if (t.group !== g) { g = t.group; const h = document.createElement('div'); h.className = 'grp mono'; h.textContent = g; opts.appendChild(h); }
     const b = document.createElement('button');
     b.className = 'opt' + (t === tuning ? ' sel' : '');
-    b.innerHTML = '<b>' + glyphs(t.name) + '</b><span class="mono">' + (t.notes.length ? glyphs(t.notes.map((m) => nameOf(m, t.flat)).join(' ')) : 'Any note') + '</span>';
+    b.innerHTML = '<b>' + glyphs(t.name) + (t.sub ? ' <small class="mono">' + t.sub + '</small>' : '') + '</b><span class="mono">' + (t.notes.length ? glyphs(t.notes.map((m) => nameOf(m, t.flat)).join(' ')) : 'Any note') + '</span>';
     b.setAttribute('aria-label', t.name.replace('♯', ' sharp').replace('♭', ' flat'));
     b.addEventListener('click', () => { setTuning(t); closeSheet(); });
     opts.appendChild(b);
