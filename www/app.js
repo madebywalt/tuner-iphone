@@ -557,7 +557,10 @@ setBpm(bpm);
 setBeats(beats);
 if (store.get('mode', 'tune') === 'time') setMode('time');
 requestAnimationFrame(frame);
-if (NATIVE) body.classList.add('native');
+if (NATIVE) {
+  body.classList.add('native');
+  document.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .opt')) tick('LIGHT'); }, { passive: true });
+}
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

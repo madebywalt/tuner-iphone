@@ -53,6 +53,7 @@
   --d:min(54vw,28svh,300px);               /* the disc */
   --cy:calc(var(--top) + 84px + var(--d) / 2 + 1svh);
   --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+  --tabh:56px;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--ink);overscroll-behavior:none;overflow:hidden}
@@ -97,9 +98,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0;display:flex;justify-content:space-between;align-items:center;height:calc(var(--top) + 44px)}
 .word{font-weight:800;font-size:15px;letter-spacing:.03em;line-height:1;display:flex;align-items:baseline;gap:10px}
 .word .mono{font-size:10px;opacity:.7}
-.modes{display:flex;gap:2px;border:1.5px solid var(--paper);border-radius:999px;padding:2px}
-.modes button{height:32px;padding:0 14px;border-radius:999px;font-family:var(--mono);font-size:11px;letter-spacing:.16em}
-.modes button[aria-pressed=true]{background:var(--paper);color:#000}
+/* tab bar: the iPhone pattern, in the house style */
+.tabs{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr 1fr;padding:0 var(--gutter) var(--bot);border-top:1px solid rgba(244,241,234,.35)}
+.tabs button{height:var(--tabh);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;opacity:.45;transition:opacity .2s;
+  font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase}
+.tabs button[aria-pressed=true]{opacity:1}
+.tabs svg{width:24px;height:24px;fill:none;stroke:var(--paper);stroke-width:1.6;stroke-linejoin:round}
+.tabs svg .fill{fill:var(--paper);stroke:none}
+.tabs button:focus-visible{outline:2px solid var(--paper);outline-offset:-4px;border-radius:12px}
 
 .edge{position:absolute;top:var(--cy);transform:translateY(-50%);opacity:.55;line-height:0}
 .edge.l{left:var(--gutter)}.edge.r{right:var(--gutter)}
@@ -123,13 +129,13 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 .sub .dim{opacity:.55}
 .hint{margin-top:2px}
 
-.controls{position:absolute;left:0;right:0;bottom:0;padding:0 var(--gutter) var(--bot);display:grid;gap:10px;max-width:560px;margin:0 auto}
+.controls{position:absolute;left:0;right:0;bottom:calc(var(--tabh) + var(--bot) + 14px);padding:0 var(--gutter);display:grid;gap:10px;max-width:560px;margin:0 auto}
 .panel[hidden]{display:none}
 .panel{display:grid;gap:10px}
 .pill{height:56px;border:1.5px solid var(--paper);border-radius:999px;display:flex;align-items:center;justify-content:center;gap:10px;
   font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;transition:background .15s,color .15s}
 .pill:active,.pill.on{background:var(--paper);color:#000}
-.pill:focus-visible,.modes button:focus-visible,.step:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
+.pill:focus-visible,.step:focus-visible{outline:2px solid var(--paper);outline-offset:3px}
 .tuning{height:44px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 2px;border-bottom:1.5px solid var(--paper);
   font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
 .tuning .notes{opacity:.55;letter-spacing:.22em;display:flex;align-items:center;gap:10px;white-space:nowrap}
@@ -186,13 +192,15 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 .cal button{width:44px;height:44px;border:1.5px solid var(--ink);border-radius:12px;font-weight:800;font-size:22px}
 .cal output{font-weight:800;font-size:20px;min-width:92px;text-align:center;font-variant-numeric:tabular-nums}
 .done{margin-top:14px;width:100%;height:52px;border-radius:14px;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase}
-.foot{margin:16px 0 4px;opacity:.45;text-align:center;line-height:1.6}
+.foot{margin:16px 0 4px;opacity:.45;text-align:center;line-height:1.9}
+.foot a{color:inherit;text-underline-offset:3px}
 
 /* ---------- message ---------- */
 #msg{position:fixed;z-index:30;left:var(--gutter);right:var(--gutter);top:calc(var(--top) + 54px);margin:0 auto;max-width:440px;background:var(--signal);color:#fff;
   border-radius:14px;padding:14px 16px;font-size:15px;line-height:1.35;font-family:system-ui,sans-serif;font-weight:600;display:none}
 #msg.on{display:block}
 
+@media (max-height:620px){ :root{--tabh:48px;--d:min(50vw,24svh,300px)} .str{height:66px} .tuning{height:38px} .tabs svg{width:20px;height:20px} }
 @media (min-width:900px){ :root{--d:min(30vw,36svh,320px)} .controls{bottom:2svh} }
 @media (max-height:560px) and (orientation:landscape){
   :root{--d:min(40svh,200px);--cy:calc(50svh)}
@@ -215,10 +223,6 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 <div class="ui">
   <header>
     <div class="word" aria-label="Insonified Tuner">INSONIFIED <span class="mono">Tuner</span></div>
-    <nav class="modes" aria-label="Mode">
-      <button id="m-tune" aria-pressed="true">Tune</button>
-      <button id="m-time" aria-pressed="false">Time</button>
-    </nav>
   </header>
 
   <svg id="scale" aria-hidden="true"></svg>
@@ -252,6 +256,17 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
       <button class="pill tap" id="tap">Tap tempo</button>
     </div>
   </div>
+
+  <nav class="tabs" aria-label="Mode">
+    <button id="m-tune" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17" /><path class="fill" d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg>
+      <span>Tune</span>
+    </button>
+    <button id="m-time" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 3.5h7l4 17h-15z"/><path d="M12 17.5 16 6.5"/></svg>
+      <span>Time</span>
+    </button>
+  </nav>
 </div>
 
 <button id="dot" aria-label="Start listening"></button>
@@ -268,7 +283,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
     <span class="ctl"><button id="a-minus" aria-label="Lower reference">−</button><output id="a4">440 Hz</output><button id="a-plus" aria-label="Raise reference">+</button></span>
   </div>
   <button class="done" id="done">Done</button>
-  <p class="foot mono">Free from Insonified. No account. No paywall.</p>
+  <p class="foot mono">Free from Insonified. No paywall.<br>Made with love by <a href="https://swampkitten.com" target="_blank" rel="noopener">Swamp Kitten</a></p>
 </section>
 
 <script src="/pitch.js"></script>
