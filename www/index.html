@@ -78,11 +78,12 @@ body{background-image:var(--grain)}
    It sits above the blended layer, so the letter stays whole wherever the seam is. */
 #display{position:fixed;z-index:3;left:50%;top:calc(var(--cy) + var(--d) / 2 + 26px);transform:translateX(-50%);
   min-width:min(250px,70vw);padding:16px 26px 15px;border-radius:18px;background:var(--ink);color:var(--paper);text-align:center;
-  box-shadow:0 0 0 1px rgba(244,241,234,.16),0 18px 40px -18px rgba(0,0,0,.5);pointer-events:none}
+  box-shadow:0 0 0 1px rgba(244,241,234,.16);pointer-events:none}
 #display[hidden]{display:none}
 #display .big{min-height:.86em}
 #display .sub{margin-top:12px}
-.locked #display{box-shadow:0 0 0 1px rgba(232,71,58,.55),0 18px 40px -18px rgba(0,0,0,.5)}#bloom{position:fixed;z-index:3;left:50%;top:var(--cy);width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid var(--signal);opacity:0;pointer-events:none}
+.locked #display{box-shadow:0 0 0 1px rgba(232,71,58,.7)}
+#bloom{position:fixed;z-index:3;left:50%;top:var(--cy);width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid var(--signal);opacity:0;pointer-events:none}
 #bloom.go{animation:bloom .9s cubic-bezier(.15,.7,.25,1)}
 @keyframes bloom{0%{opacity:.95;transform:scale(.4)}100%{opacity:0;transform:scale(7)}}
 #disc.go{animation:snap .45s cubic-bezier(.3,1.6,.5,1)}
@@ -226,7 +227,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 #msg.on{display:block}
 
 @media (max-height:620px){ #display{top:calc(var(--cy) + var(--d) / 2 + 18px);padding:12px 20px 11px} :root{--tabh:48px;--d:min(44vw,21svh,300px);--cy:calc(var(--top) + 90px + var(--d) / 2)} .big{font-size:56px} .readout{top:calc(var(--cy) + var(--d) / 2 + 22px)} .sub{margin-top:10px} .str{height:60px} .tuning{height:36px} .controls{gap:6px} .tabs svg{width:20px;height:20px} }
-@media (min-width:900px){ :root{--d:min(30vw,36svh,320px)} .controls{bottom:2svh} }
+@media (min-width:900px){ :root{--d:min(30vw,36svh,320px)} }
 @media (max-height:560px) and (orientation:landscape){
   :root{--d:min(40svh,200px);--cy:calc(50svh)}
   .readout{top:auto;bottom:auto;left:auto;right:calc(50% + var(--d) / 2 + 30px);top:calc(50svh - 70px);width:auto}
