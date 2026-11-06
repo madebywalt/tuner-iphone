@@ -51,7 +51,8 @@
   --top:max(18px,env(safe-area-inset-top));
   --bot:max(18px,env(safe-area-inset-bottom));
   --d:min(54vw,28svh,300px);               /* the disc */
-  --cy:calc(var(--top) + 84px + var(--d) / 2 + 1svh);
+  --cy:calc(var(--top) + 96px + var(--d) / 2 + 1svh);
+  --dt:calc(var(--cy) - var(--d) / 2);   /* disc top */
   --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
   --tabh:56px;
 }
@@ -68,17 +69,26 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 :root{--grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 body{background-image:var(--grain)}
 #rings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#strobe{position:absolute;left:var(--gutter);right:var(--gutter);top:calc(var(--cy) - var(--d) / 2 - 11px);height:5px;opacity:0;transition:opacity .35s;
+#strobe{position:absolute;left:var(--gutter);right:var(--gutter);top:calc(var(--dt) - 16px);height:5px;opacity:0;transition:opacity .35s;
   background-image:repeating-linear-gradient(90deg,var(--paper) 0 5px,transparent 5px 12px);
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
-#strobe.on{opacity:.9}
-#bloom{position:fixed;z-index:3;left:50%;top:var(--cy);width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid var(--signal);opacity:0;pointer-events:none}
+#strobe.on{opacity:.5}
+#strobe.on.near{opacity:1}
+/* the display window: note and cents in a dark readout, like the window on a Braun radio.
+   It sits above the blended layer, so the letter stays whole wherever the seam is. */
+#display{position:fixed;z-index:3;left:50%;top:calc(var(--cy) + var(--d) / 2 + 26px);transform:translateX(-50%);
+  min-width:min(250px,70vw);padding:16px 26px 15px;border-radius:18px;background:var(--ink);color:var(--paper);text-align:center;
+  box-shadow:0 0 0 1px rgba(244,241,234,.16),0 18px 40px -18px rgba(0,0,0,.5);pointer-events:none}
+#display[hidden]{display:none}
+#display .big{min-height:.86em}
+#display .sub{margin-top:12px}
+.locked #display{box-shadow:0 0 0 1px rgba(232,71,58,.55),0 18px 40px -18px rgba(0,0,0,.5)}#bloom{position:fixed;z-index:3;left:50%;top:var(--cy);width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid var(--signal);opacity:0;pointer-events:none}
 #bloom.go{animation:bloom .9s cubic-bezier(.15,.7,.25,1)}
 @keyframes bloom{0%{opacity:.95;transform:scale(.4)}100%{opacity:0;transform:scale(7)}}
 #disc.go{animation:snap .45s cubic-bezier(.3,1.6,.5,1)}
 @keyframes snap{0%{transform:scale(1)}40%{transform:scale(1.04)}100%{transform:scale(1)}}
-.big.swap{animation:swap .26s cubic-bezier(.2,.8,.2,1)}
-@keyframes swap{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.big.swap{animation:swap .24s cubic-bezier(.2,.8,.2,1)}
+@keyframes swap{from{clip-path:inset(100% 0 0 0)}to{clip-path:inset(0 0 0 0)}}
 #disc{position:fixed;z-index:1;left:50%;top:var(--cy);width:var(--d);height:var(--d);margin:calc(var(--d) / -2) 0 0 calc(var(--d) / -2);
   border-radius:50%;background:var(--paper);mix-blend-mode:difference;pointer-events:none}
 #ring{position:fixed;z-index:1;left:50%;top:var(--cy);width:calc(var(--d) * .62);height:calc(var(--d) * .62);margin:calc(var(--d) * -.31) 0 0 calc(var(--d) * -.31);
@@ -86,7 +96,7 @@ body{background-image:var(--grain)}
 .locked #ring{opacity:1}
 /* centre marks: where the seam wants to be */
 .mark{position:fixed;z-index:3;left:50%;width:2px;margin-left:-1px;height:14px;background:var(--signal);pointer-events:none;transition:opacity .3s}
-.mark.t{top:calc(var(--cy) - var(--d) / 2 - 30px);height:20px}
+.mark.t{top:calc(var(--dt) - 44px);height:16px}
 .mark.b{top:calc(var(--cy) + var(--d) / 2 + 12px)}
 .time .mark{opacity:0}
 
@@ -126,7 +136,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 .edge.l{left:var(--gutter)}.edge.r{right:var(--gutter)}
 .time .edge{opacity:0}
 /* the dial: a calibrated cents scale the seam reads against */
-#scale{position:absolute;left:0;top:calc(var(--cy) - var(--d) / 2 - 46px);width:100%;height:30px;overflow:visible;transition:opacity .3s}
+#scale{position:absolute;left:0;top:calc(var(--dt) - 58px);width:100%;height:30px;overflow:visible;transition:opacity .3s}
 #scale line{stroke:var(--paper);stroke-width:1}
 #scale line.mj{stroke-width:1.5}
 #scale text{fill:var(--paper);font-family:var(--mono);font-size:8.5px;letter-spacing:.08em;text-anchor:middle;opacity:.6}
@@ -144,7 +154,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 .sub .dim{opacity:.55}
 .hint{margin-top:2px}
 
-.controls{position:absolute;left:0;right:0;bottom:calc(var(--tabh) + var(--bot) + 14px);padding:0 var(--gutter);display:grid;gap:10px;max-width:560px;margin:0 auto}
+.controls{position:absolute;left:0;right:0;bottom:calc(var(--tabh) + var(--bot) + 24px);padding:0 var(--gutter);display:grid;gap:10px;max-width:560px;margin:0 auto}
 .panel[hidden]{display:none}
 .panel{display:grid;gap:10px}
 .pill{height:56px;border:1.5px solid var(--paper);border-radius:999px;display:flex;align-items:center;justify-content:center;gap:10px;
@@ -165,7 +175,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 .str::after{content:"";flex:1;width:var(--g,1.5px);background:var(--paper);border-radius:2px;transition:width .2s,transform .2s}
 .str.on{opacity:1}
 .str.on::after{width:calc(var(--g,1.5px) + 2.5px)}
-.str .lk{position:absolute;bottom:-2px;width:7px;height:7px;border-radius:50%;background:var(--paper);opacity:0;transition:opacity .2s}
+.str .lk{position:absolute;bottom:2px;width:7px;height:7px;border-radius:50%;background:var(--paper);opacity:0;transition:opacity .2s}
 .str.lock{opacity:1}
 .str.lock .lk{opacity:1}
 .str:focus-visible{outline:2px solid var(--paper);outline-offset:2px;border-radius:10px}
@@ -215,7 +225,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
   border-radius:14px;padding:14px 16px;font-size:15px;line-height:1.35;font-family:system-ui,sans-serif;font-weight:600;display:none}
 #msg.on{display:block}
 
-@media (max-height:620px){ :root{--tabh:48px;--d:min(50vw,24svh,300px)} .str{height:66px} .tuning{height:38px} .tabs svg{width:20px;height:20px} }
+@media (max-height:620px){ #display{top:calc(var(--cy) + var(--d) / 2 + 18px);padding:12px 20px 11px} :root{--tabh:48px;--d:min(44vw,21svh,300px);--cy:calc(var(--top) + 90px + var(--d) / 2)} .big{font-size:56px} .readout{top:calc(var(--cy) + var(--d) / 2 + 22px)} .sub{margin-top:10px} .str{height:60px} .tuning{height:36px} .controls{gap:6px} .tabs svg{width:20px;height:20px} }
 @media (min-width:900px){ :root{--d:min(30vw,36svh,320px)} .controls{bottom:2svh} }
 @media (max-height:560px) and (orientation:landscape){
   :root{--d:min(40svh,200px);--cy:calc(50svh)}
@@ -223,7 +233,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
   .controls{left:auto;right:var(--gutter);width:min(46vw,420px);padding-right:0}
   .edge{display:none}
 }
-@media (prefers-reduced-motion:reduce){ .idle #dot::before{animation:none} }
+@media (prefers-reduced-motion:reduce){ .idle #dot::before{animation:none} .big.swap{animation:none} #bloom.go{animation:none} }
 </style>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"WebApplication","name":"Insonified Tuner","url":"https://tuner.insonified.com/","applicationCategory":"MusicApplication","operatingSystem":"Any (web browser)","description":"Free guitar tuner and metronome with standard and drop tunings, reference tones and tap tempo.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"Insonified","url":"https://insonified.com/"}}
@@ -236,6 +246,7 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 <i class="mark t"></i><i class="mark b"></i>
 <i id="bloom"></i>
 
+
 <div class="ui">
   <canvas id="rings" aria-hidden="true"></canvas>
   <div id="strobe" aria-hidden="true"></div>
@@ -247,10 +258,6 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
   <span class="edge l" aria-hidden="true"><svg class="g" viewBox="0 0 10 16"><path d="M2.4 .4V15c3.4-1.6 6.4-3.6 6-6.2-.4-2.4-3.6-2.2-6-.2" stroke-width="1.9"/></svg></span><span class="edge r" aria-hidden="true"><svg class="g" viewBox="0 0 10 16"><path d="M3.6 2v13.4M6.6.8v13.4" stroke-width="1.5"/><path d="M1 6.6l8-1.8M1 11.2l8-1.8" stroke-width="2.3"/></svg></span>
 
   <section class="readout">
-    <div id="tune-read">
-      <div class="big" id="note" aria-label=""></div>
-      <div class="sub mono" id="tsub" aria-hidden="true"><span class="hint">Tap the red dot to listen</span></div>
-    </div>
     <div id="time-read" hidden>
       <div class="tempo">
         <button class="step" id="minus" aria-label="Slower">−</button>
@@ -288,6 +295,12 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 </div>
 
 <button id="dot" aria-label="Start listening"></button>
+<section id="display" aria-label="Tuner readout">
+  <div id="tune-read">
+    <div class="big" id="note" aria-label=""></div>
+    <div class="sub mono" id="tsub" aria-hidden="true"><span class="hint">Tap the red dot to listen</span></div>
+  </div>
+</section>
 <div id="msg" role="alert"></div>
 <div id="say" class="sr" role="status" aria-live="polite"></div>
 

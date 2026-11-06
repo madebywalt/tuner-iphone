@@ -256,9 +256,8 @@ function analyse(now) {
 // the moment it locks: the disc settles into the Insonified mark, a red bloom, a firm tap
 function lockMoment() {
   tick('HEAVY');
-  if (reduced.matches) return;
   for (const el of [$('#bloom'), $('#disc')]) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }
-  spawnRing(1, true);
+  spawnRing(1, true);   // the one full-screen ring; spawnRing skips it under reduced motion
 }
 function render(now) {
   const flat = !!tuning.flat;
@@ -478,7 +477,7 @@ function animateBeat() {
   body.style.setProperty('--pulse', (0.22 + fl * (big ? 0.78 : 0.42)).toFixed(3));
   if (e.n !== shownBeat) {
     shownBeat = e.n;
-    spawnRing(big ? 1 : 0.45, big);
+    spawnRing(big ? 0.9 : 0.45, false);
     [...$('#bdots').children].forEach((d, k) => d.classList.toggle('on', k === e.i));
   }
 }
@@ -532,7 +531,7 @@ function setMode(m) {
   mode = m;
   $('#m-tune').setAttribute('aria-pressed', m === 'tune');
   $('#m-time').setAttribute('aria-pressed', m === 'time');
-  $('#p-tune').hidden = $('#tune-read').hidden = m !== 'tune';
+  $('#p-tune').hidden = $('#tune-read').hidden = $('#display').hidden = m !== 'tune';
   $('#p-time').hidden = $('#time-read').hidden = m !== 'time';
   body.classList.toggle('tune', m === 'tune'); body.classList.toggle('time', m === 'time');
   seamTarget = 0;
@@ -579,16 +578,21 @@ function sizeRings() {
   const b = $('#disc').getBoundingClientRect(); discC = { x: b.left + b.width / 2, y: b.top + b.height / 2, r: b.width / 2 };
 }
 addEventListener('resize', sizeRings);
-function spawnRing(amp, strong) { if (!reduced.matches) rings.push({ t: performance.now(), a: Math.min(1, amp), w: strong ? 2 : 1.2 }); }
+// at most 3 quiet rings, fading out by 2x the disc radius; only the in-tune moment gets a full-screen ring
+function spawnRing(amp, full) {
+  if (reduced.matches) return;
+  if (!full) { const quiet = rings.filter((g) => !g.full); if (quiet.length >= 3) rings.splice(rings.indexOf(quiet[0]), 1); }
+  rings.push({ t: performance.now(), a: Math.min(1, amp), w: full ? 2 : 1.2, full: !!full });
+}
 function drawRings(now) {
   rctx.clearRect(0, 0, rc.width, rc.height);
-  rings = rings.filter((g) => now - g.t < 2400);
+  rings = rings.filter((g) => now - g.t < (g.full ? 2400 : 1800));
   rctx.strokeStyle = '#F4F1EA';
   for (const g of rings) {
-    const age = (now - g.t) / 2400;
+    const age = (now - g.t) / (g.full ? 2400 : 1800);
     rctx.globalAlpha = g.a * (1 - age) * (1 - age) * 0.6;
     rctx.lineWidth = g.w;
-    rctx.beginPath(); rctx.arc(discC.x, discC.y, discC.r + 6 + age * Math.max(innerWidth, innerHeight) * 0.55, 0, Math.PI * 2); rctx.stroke();
+    rctx.beginPath(); rctx.arc(discC.x, discC.y, discC.r + 6 + age * (g.full ? Math.max(innerWidth, innerHeight) * 0.55 : discC.r - 6), 0, Math.PI * 2); rctx.stroke();
   }
   rctx.globalAlpha = 1;
 }
@@ -607,8 +611,9 @@ function frame(now) {
   drawSeam(seam);
   const heard = listening && lastHeard && now - lastHeard < 600;
   strobe.classList.toggle('on', !!heard);
+  strobe.classList.toggle('near', !!heard && Math.abs(shownCents) <= 5);
   if (heard && !reduced.matches) { strobeX += shownCents * 3.2 * dt; strobe.style.backgroundPositionX = strobeX.toFixed(1) + 'px'; }
-  if (heard && now - lastSpawn > 240 && lastRms > 0.004) { lastSpawn = now; spawnRing(Math.min(1, lastRms * 14), false); }
+  if (heard && now - lastSpawn > 620 && lastRms > 0.004) { lastSpawn = now; spawnRing(Math.min(1, lastRms * 14), false); }
   drawRings(now);
   requestAnimationFrame(frame);
 }
