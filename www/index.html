@@ -194,8 +194,8 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 .bdots i.a{width:13px;height:13px}
 .bdots i.on{background:var(--paper)}
 .bpmzone{touch-action:none;cursor:ew-resize;min-width:2.1em}
-/* idle: nothing reserved for a note that isn't there yet */
-.idle .big:empty{min-height:0}
+/* no note yet: a quiet bar holds the note's place, like a readout at rest, so the window never jumps */
+#display .big:empty::before{content:'';align-self:center;width:.34em;height:.05em;border-radius:.025em;background:currentColor;opacity:.32}
 
 /* ---------- sheet ---------- */
 .scrim{position:fixed;inset:0;z-index:20;background:rgba(10,10,9,.55);opacity:0;pointer-events:none;transition:opacity .25s}
