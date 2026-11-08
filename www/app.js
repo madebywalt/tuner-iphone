@@ -109,7 +109,43 @@ function drawScale() {
   out += '<text x="' + cx + '" y="9">0</text>';
   svg.innerHTML = out;
 }
-addEventListener('resize', () => { W = innerWidth; drawScale(); });
+// cents grid behind the disc: columns 5¢ apart, aligned to the dial; fades out at the top and bottom
+// the band (a normal layer, so Insonified red stays red) fills the cells from 0 to the seam
+let band = null, bedge = null, rfill = null, gridTop = 0, gridBot = 0;
+function drawGrid() {
+  const svg = $('#grid'), bl = $('#bandl'); if (!svg || !bl) return;
+  const R = seamRange(), cx = W / 2, s = R / 10;
+  const sc = $('#scale').getBoundingClientRect(), disc = $('#disc').getBoundingClientRect();
+  const ctl = document.querySelector('.controls').getBoundingClientRect(), st = $('#strobe').getBoundingClientRect();
+  gridTop = sc.bottom + 6; gridBot = Math.max(disc.bottom + s, ctl.top - 10);
+  const H = gridBot - gridTop, f = Math.min(56, H * 0.12) / H;
+  const fade = (id) => '<linearGradient id="' + id + '" x1="0" y1="' + gridTop.toFixed(1) + '" x2="0" y2="' + gridBot.toFixed(1) + '" gradientUnits="userSpaceOnUse">' +
+    '<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="' + f.toFixed(3) + '" stop-color="#fff"/><stop offset="' + (1 - f * 1.6).toFixed(3) + '" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>';
+  const r = disc.width / 2 + 3, dcx = disc.left + disc.width / 2, dcy = disc.top + disc.height / 2;
+  let out = '<defs>' + fade('gf') + '<mask id="gm" maskUnits="userSpaceOnUse" x="0" y="0" width="' + W + '" height="' + innerHeight + '"><rect x="0" y="' + gridTop.toFixed(1) + '" width="' + W + '" height="' + H.toFixed(1) + '" fill="url(#gf)"/>' +
+    '<circle cx="' + dcx.toFixed(1) + '" cy="' + dcy.toFixed(1) + '" r="' + r.toFixed(1) + '" fill="#000"/>' + '</mask></defs><g mask="url(#gm)">';
+  for (let c = -50; c <= 50; c += 5) {
+    if (c === 0) continue;
+    const x = (cx + (c / 50) * R).toFixed(1), cls = c % 25 === 0 ? 'gl mj' : c % 10 === 0 ? 'gl m' : 'gl';
+    out += '<line class="' + cls + '" x1="' + x + '" x2="' + x + '" y1="' + gridTop.toFixed(1) + '" y2="' + gridBot.toFixed(1) + '"/>';
+  }
+  svg.innerHTML = out + '</g>';
+  // band layer: full grid height (behind nothing, over the disc), red edge at the seam, red fill on the top ruler
+  bl.innerHTML = '<defs>' + fade('bf') + '<mask id="bm" maskUnits="userSpaceOnUse" x="0" y="0" width="' + W + '" height="' + innerHeight + '"><rect x="0" y="' + gridTop.toFixed(1) + '" width="' + W + '" height="' + H.toFixed(1) + '" fill="url(#bf)"/></mask></defs>' +
+    '<g mask="url(#bm)"><rect id="band" x="' + cx + '" y="' + gridTop.toFixed(1) + '" width="0" height="' + H.toFixed(1) + '"/>' +
+    '<rect id="bedge" x="' + cx + '" y="' + gridTop.toFixed(1) + '" width="1" height="' + H.toFixed(1) + '"/></g>' ;
+  $('#rfl').innerHTML = '<rect id="rfill" x="' + cx + '" y="' + st.top.toFixed(1) + '" width="0" height="' + Math.max(3, st.height).toFixed(1) + '"/>';
+  band = $('#band'); bedge = $('#bedge'); rfill = $('#rfill');
+}
+function drawBand(x, on) {
+  if (!band) return;
+  const cx = W / 2, l = Math.min(cx, cx + x).toFixed(1), w = Math.abs(x).toFixed(1);
+  band.setAttribute('x', l); band.setAttribute('width', w);
+  rfill.setAttribute('x', l); rfill.setAttribute('width', w);
+  bedge.setAttribute('x', (cx + x - (x < 0 ? 0 : 1)).toFixed(1));
+  $('#bandl').classList.toggle('sharp', x > 0); $('#bandl').classList.toggle('on', on); $('#rfl').classList.toggle('on', on);
+}
+addEventListener('resize', () => { W = innerWidth; drawScale(); drawGrid(); });
 function drawSeam(x) { light.style.transform = 'translate3d(' + x.toFixed(2) + 'px,0,0)'; }
 
 /* ---------------- message ---------------- */
@@ -126,8 +162,11 @@ let inTune = false, nearSince = 0, lastAnalyse = 0;
 // ?demo plays a guitar being tuned, string by string, so the screen can be seen without an instrument
 const DEMO = /[?&]demo\b/.test(location.search);
 let demoT0 = 0, lastRms = 0;
+// ?demo=-15 holds the D string at -15¢ so a screen can be read still
+const DEMO_HOLD = (location.search.match(/[?&]demo=(-?\d+(?:\.\d+)?)/) || [])[1];
 function demoSignal(now) {
   const notes = tuning.notes.length ? tuning.notes : [40, 45, 50, 55, 59, 64];
+  if (DEMO_HOLD !== undefined) return { freq: freqOf(notes[Math.min(2, notes.length - 1)]) * Math.pow(2, +DEMO_HOLD / 1200), clarity: 1, rms: 0.05 };
   const starts = [-38, 27, -18, 44, -11, 22];
   const PH = 4600, t = Math.max(0, now - demoT0) % (PH * notes.length), i = Math.floor(t / PH), p = (t % PH) / 1000;
   if (p > 4.1) return null;                                  // a breath between strings
@@ -186,7 +225,7 @@ async function startListening() {
 }
 function setBufferSize() {
   if (!analyser) return;
-  analyser.fftSize = (tuning.bass || Math.min.apply(null, tuning.notes.concat(99)) < 36) ? 8192 : 4096; // low strings need a longer window
+  analyser.fftSize = 8192; // a longer window holds low strings steady in a noisy room
   buf = new Float32Array(analyser.fftSize);
 }
 function stopListening() {
@@ -200,7 +239,7 @@ function stopListening() {
   inTune = false;
   $('#dot').setAttribute('aria-label', 'Start listening');
   noteEl.innerHTML = '';
-  tsub.innerHTML = '<span class="hint">Tap the red dot to listen</span>';
+  tsub.innerHTML = '<span class="hint">Tap to listen</span>';
   seamTarget = 0;
   markString(-1);
   wakeUpdate();
@@ -242,7 +281,7 @@ function analyse(now) {
     lastHeard = now;
     markString(sIdx);
     render(now);
-  } else if (lastHeard && now - lastHeard > 1400) {
+  } else if (lastHeard && now - lastHeard > 3000) {   // keep the last reading while the string rings out
     lastHeard = 0; curTarget = null; inTune = false;
     body.classList.remove('locked');
     noteEl.innerHTML = '';
@@ -273,12 +312,12 @@ function render(now) {
   noteEl.setAttribute('aria-label', nameOf(curTarget, flat) + octOf(curTarget));
   let line;
   if (a > 50) {
-    line = '<span>' + (c > 0 ? 'Tune down' : 'Tune up') + '</span><span class="dim">hearing ' + glyphs(nameOf(heardMidi, flat)) + octOf(heardMidi) + '</span>';
+    line = '<span>' + (c > 0 ? 'Tune down' : 'Tune up') + '</span><span class="dim">&nbsp;·&nbsp;hearing ' + glyphs(nameOf(heardMidi, flat)) + octOf(heardMidi) + '</span>';
   } else if (inTune) {
-    line = '<span>In tune</span><span class="dim">' + heardFreq.toFixed(1) + ' Hz</span>';
+    line = '<span>In tune</span><span class="dim">&nbsp;·&nbsp;' + heardFreq.toFixed(1) + ' Hz</span>';
   } else {
     const r = Math.round(c);
-    line = '<span>' + (r > 0 ? '+' : r < 0 ? '−' : '±') + Math.abs(r) + '¢ ' + (r > 0 ? 'sharp' : r < 0 ? 'flat' : '') + '</span><span class="dim">' + heardFreq.toFixed(1) + ' Hz</span>';
+    line = '<span>' + (r > 0 ? '+' : r < 0 ? '−' : '±') + Math.abs(r) + '¢ ' + (r > 0 ? 'sharp' : r < 0 ? 'flat' : '') + '</span><span class="dim">&nbsp;·&nbsp;' + heardFreq.toFixed(1) + ' Hz</span>';
   }
   tsub.innerHTML = line;
   const clamped = Math.max(-50, Math.min(50, c));
@@ -382,7 +421,13 @@ function closeSheet() {
 $('#tuning-btn').addEventListener('click', openSheet);
 $('#scrim').addEventListener('click', closeSheet);
 $('#done').addEventListener('click', closeSheet);
-function setA4(v) { A4 = Math.max(415, Math.min(466, v)); store.set('a4', A4); $('#a4').textContent = A4 + ' Hz'; curTarget = null; }
+function setA4(v) { A4 = Math.max(415, Math.min(466, v)); store.set('a4', A4); $('#a4').textContent = A4 + ' Hz'; curTarget = null;
+  const tag = $('#a4tag'); tag.hidden = A4 === 440; tag.textContent = 'A = ' + A4; }
+/* hold the A = 441 tag to snap back to 440 */
+{ let t = 0, fired = false; const tag = $('#a4tag');
+  tag.addEventListener('pointerdown', (e) => { fired = false; t = setTimeout(() => { fired = true; setA4(440); tick('MEDIUM'); }, 600); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => tag.addEventListener(ev, () => clearTimeout(t)));
+  $('#tuning-btn').addEventListener('click', (e) => { if (fired) { fired = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true); }
 $('#a-minus').addEventListener('click', () => setA4(A4 - 1));
 $('#a-plus').addEventListener('click', () => setA4(A4 + 1));
 // swipe the sheet down to close
@@ -531,10 +576,11 @@ function setMode(m) {
   mode = m;
   $('#m-tune').setAttribute('aria-pressed', m === 'tune');
   $('#m-time').setAttribute('aria-pressed', m === 'time');
-  $('#p-tune').hidden = $('#tune-read').hidden = $('#display').hidden = m !== 'tune';
+  $('#p-tune').hidden = $('#display').hidden = m !== 'tune';
   $('#p-time').hidden = $('#time-read').hidden = m !== 'time';
   body.classList.toggle('tune', m === 'tune'); body.classList.toggle('time', m === 'time');
   seamTarget = 0;
+  if (m === 'tune') requestAnimationFrame(drawGrid);
   if (m === 'time') {
     stopListening();
     body.classList.remove('idle');
@@ -562,7 +608,7 @@ addEventListener('keydown', (e) => {
 /* phone locked or app switched: let go of the mic, stop the click */
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { stopListening(); stopMetronome(); }
-  else wakeUpdate();
+  else { wakeUpdate(); if (NATIVE && mode === 'tune') startListening(); }
 });
 
 /* ================= frame loop ================= */
@@ -610,6 +656,8 @@ function frame(now) {
   }
   drawSeam(seam);
   const heard = listening && lastHeard && now - lastHeard < 600;
+  drawBand(seam, !!heard && !inTune && Math.abs(seam) > 1);
+  body.classList.toggle('hearing', !!heard);
   strobe.classList.toggle('on', !!heard);
   strobe.classList.toggle('near', !!heard && Math.abs(shownCents) <= 5);
   if (heard && !reduced.matches) { strobeX += shownCents * 3.2 * dt; strobe.style.backgroundPositionX = strobeX.toFixed(1) + 'px'; }
@@ -621,6 +669,7 @@ function frame(now) {
 /* ================= boot ================= */
 sheet.inert = true;
 drawScale();
+requestAnimationFrame(() => requestAnimationFrame(drawGrid));
 sizeRings();
 setTuning(tuning);
 setA4(A4);
@@ -631,6 +680,7 @@ requestAnimationFrame(frame);
 if (NATIVE) {
   body.classList.add('native');
   document.addEventListener('pointerdown', (e) => { if (e.target.closest('button, .opt')) tick('LIGHT'); }, { passive: true });
+  if (mode === 'tune') startListening();   // the app opens listening; no tap needed
 }
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));

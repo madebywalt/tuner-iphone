@@ -16,9 +16,12 @@
     }
     mean /= n;
     let energy = 0;
-    for (let i = 0; i < n; i++) { x[i] -= mean; energy += x[i] * x[i]; }
+    for (let i = 0; i < n; i++) x[i] -= mean;
+    // high-pass just under the lowest note: takes out room rumble and mains hum before measuring
+    biquadHP(x, n, minFreq * 0.75, sampleRate / D, 0.7071);
+    for (let i = 0; i < n; i++) energy += x[i] * x[i];
     const rms = Math.sqrt(energy / n);
-    if (rms < 0.004) return null;
+    if (rms < 0.002) return null;   // quiet enough to keep hearing a string as it fades
 
     const sr = sampleRate / D;
     const minLag = Math.max(2, Math.floor(sr / maxFreq));
@@ -72,6 +75,12 @@
   }
 
   let y = null;
+  function biquadHP(s, len, fc, sr, q) {
+    const w = 2 * Math.PI * fc / sr, cs = Math.cos(w), al = Math.sin(w) / (2 * q);
+    const a0 = 1 + al, b0 = (1 + cs) / 2 / a0, b1 = -(1 + cs) / a0, b2 = b0, a1 = -2 * cs / a0, a2 = (1 - al) / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < len; i++) { const v = s[i], o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; s[i] = o; }
+  }
   function biquadLP(src, dst, len, fc, sr, q) {
     const w = 2 * Math.PI * fc / sr, cs = Math.cos(w), al = Math.sin(w) / (2 * q);
     const a0 = 1 + al, b0 = (1 - cs) / 2 / a0, b1 = (1 - cs) / a0, b2 = b0, a1 = -2 * cs / a0, a2 = (1 - al) / a0;
