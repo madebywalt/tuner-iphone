@@ -250,6 +250,8 @@ header{position:absolute;left:0;right:0;top:0;padding:var(--top) var(--gutter) 0
 
 @media (max-height:620px){ :root{--tabh:48px;--d:min(44vw,21svh,300px);--cy:calc(var(--top) + 90px + var(--d) / 2)} .big{font-size:56px} .readout{top:calc(var(--cy) + var(--d) / 2 + 22px)} .sub{margin-top:10px} .str{height:60px} .tuning{height:36px} .controls{gap:6px} .tabs svg{width:20px;height:20px} }
 @media (min-width:900px){ :root{--d:min(30vw,36svh,320px)} }
+/* Time mode: the number and its line sit under the disc, so the disc gives up room above the controls */
+@media (min-height:621px) and (max-width:899px){ body.time{--d:max(120px,min(78vw,340px,calc(100svh - 470px - var(--top) - var(--bot))));--cy:calc(var(--top) + 96px + var(--d) / 2 + 1svh);--dt:calc(var(--cy) - var(--d) / 2)} }
 @media (max-height:560px) and (orientation:landscape){
   :root{--d:min(40svh,200px);--cy:calc(50svh)}
   .readout{top:auto;bottom:auto;left:auto;right:calc(50% + var(--d) / 2 + 30px);top:calc(50svh - 70px);width:auto}
