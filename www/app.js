@@ -3,6 +3,7 @@
 const $ = (s) => document.querySelector(s);
 const body = document.body;
 const store = {
+  // storage key kept from the app's first name so saved settings survive
   get(k, d) { try { const v = localStorage.getItem('insonified-tuner.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('insonified-tuner.' + k, JSON.stringify(v)); } catch (e) {} },
 };
@@ -110,7 +111,7 @@ function drawScale() {
   svg.innerHTML = out;
 }
 // cents grid behind the disc: columns 5¢ apart, aligned to the dial; fades out at the top and bottom
-// the band (a normal layer, so Insonified red stays red) fills the cells from 0 to the seam
+// the band (a normal layer, so the red stays red) fills the cells from 0 to the seam
 let band = null, bedge = null, rfill = null, gridTop = 0, gridBot = 0;
 function drawGrid() {
   const svg = $('#grid'), bl = $('#bandl'); if (!svg || !bl) return;
@@ -292,7 +293,7 @@ function analyse(now) {
   }
 }
 
-// the moment it locks: the disc settles into the Insonified mark, a red bloom, a firm tap
+// the moment it locks: the disc settles into the mark, a red bloom, a firm tap
 function lockMoment() {
   tick('HEAVY');
   for (const el of [$('#bloom'), $('#disc')]) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); }

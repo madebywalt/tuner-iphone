@@ -2,7 +2,7 @@
   "name": "tuner-iphone",
   "version": "1.0.0",
   "private": true,
-  "description": "Insonified Tuner iPhone app (Capacitor wrapper around tuner-app)",
+  "description": "Tuner, made by Walt: iPhone app (Capacitor wrapper around tuner-app)",
   "type": "module",
   "scripts": {
     "web": "node scripts/copy-web.mjs",
@@ -14,5 +14,6 @@
     "@capacitor/core": "7.6.9",
     "@capacitor/haptics": "7.0.5",
     "@capacitor/ios": "7.6.9"
-  }
+  },
+  "license": "AGPL-3.0-only"
 }
